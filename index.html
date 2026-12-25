@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A verse for you</title>
+<meta property="og:title" content="Someone sent you a verse">
+<meta property="og:description" content="Open it and watch it light up.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,500;1,600&family=Outfit:wght@400;600&family=Playfair+Display:ital@1&family=Cinzel:wght@600&family=Dancing+Script:wght@600&family=Great+Vibes&family=Lora:ital@1&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080b1c;color:#f6f1e4;font:16px/1.4 Outfit,system-ui,sans-serif}
+main{max-width:440px;margin:auto;padding:16px}
+h1{font:600 34px "Cormorant Garamond",serif;margin:8px 0 14px;text-align:center}
+canvas{display:block;width:100%;border-radius:24px;border:1px solid #2a3158;box-shadow:0 0 40px #f4c25b33}
+label{display:block;font-size:13px;color:#a7abc8;margin:12px 0 4px}
+select,input,textarea,button{width:100%;font:inherit;color:inherit;background:#141a36;border:1px solid #343c6b;border-radius:12px;padding:12px}
+textarea{resize:none}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+button{cursor:pointer;font-weight:600;margin-top:10px}button:disabled{opacity:.5}
+.gold{background:linear-gradient(90deg,#f4c25b,#ffe3a1);color:#1b1503;border:0}
+#status{text-align:center;color:#f4c25b;min-height:22px}
+#qr{display:none;width:max-content;margin:12px auto;background:#fff;padding:14px;border-radius:14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1 id="head">Send a verse</h1>
+<canvas id="c" width="720" height="1280" role="img" aria-label="A glowing cross with your verse"></canvas>
+<button class="gold" id="reply" hidden>Send one back</button>
+<section id="form">
+  <div class="row">
+    <div><label for="anim">Animation</label><select id="anim"></select></div>
+    <div><label for="theme">Colour</label><select id="theme"></select></div>
+  </div>
+  <div class="row">
+    <div><label for="font">Text font</label><select id="font"></select></div>
+    <div><label for="ink">Text colour</label><select id="ink"></select></div>
+  </div>
+  <label for="book">Book</label><select id="book"></select>
+  <div class="row">
+    <div><label for="ch">Chapter</label><select id="ch"></select></div>
+    <div><label for="v1">From verse</label><select id="v1"></select></div>
+    <div><label for="v2">To verse</label><select id="v2"></select></div>
+  </div>
+  <div class="row">
+    <div><label for="to">To</label><input id="to" maxlength="24" placeholder="Their name"></div>
+    <div><label for="from">From</label><input id="from" maxlength="24" placeholder="Your name"></div>
+  </div>
+  <label for="msg">Note (optional)</label><textarea id="msg" rows="2" maxlength="80" placeholder="Praying for you today"></textarea>
+  <button class="gold" id="wa">Send link on WhatsApp</button>
+  <div class="row"><button id="fb">Facebook</button><button id="tg">Telegram</button><button id="tw">X</button></div>
+  <button id="more">More apps</button>
+  <button id="copy">Copy link</button>
+</section>
+<button id="ig">Instagram</button>
+<button id="img">Share as story image</button>
+<button id="vid">Make story video</button>
+<button id="qrb">Show QR code</button>
+<p id="status" aria-live="polite"></p>
+<div id="qr"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const NAMES="Genesis,Exodus,Leviticus,Numbers,Deuteronomy,Joshua,Judges,Ruth,1 Samuel,2 Samuel,1 Kings,2 Kings,1 Chronicles,2 Chronicles,Ezra,Nehemiah,Esther,Job,Psalms,Proverbs,Ecclesiastes,Song of Solomon,Isaiah,Jeremiah,Lamentations,Ezekiel,Daniel,Hosea,Joel,Amos,Obadiah,Jonah,Micah,Nahum,Habakkuk,Zephaniah,Haggai,Zechariah,Malachi,Matthew,Mark,Luke,John,Acts,Romans,1 Corinthians,2 Corinthians,Galatians,Ephesians,Philippians,Colossians,1 Thessalonians,2 Thessalonians,1 Timothy,2 Timothy,Titus,Philemon,Hebrews,James,1 Peter,2 Peter,1 John,2 John,3 John,Jude,Revelation".split(",");
+const IDS="GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV".split(" ");
+const CH=[50,40,27,36,34,24,21,4,31,24,22,25,29,36,10,13,10,42,150,31,12,8,66,52,5,48,12,14,3,9,1,4,7,3,3,3,2,14,4,28,16,24,21,28,16,16,13,6,6,4,4,5,3,6,4,3,1,13,5,5,3,5,1,1,1,22];
+const $=id=>document.getElementById(id), cache={};
+let verses=[], text="For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.", ref="John 3:16", ready=true, token=0;
+
+const opts=(el,list,sel)=>{el.innerHTML="";list.forEach(([v,t])=>el.add(new Option(t,v)));el.value=sel};
+const nums=(a,b)=>Array.from({length:b-a+1},(_,i)=>[a+i,a+i]);
+const buttons=on=>["wa","fb","tg","tw","more","copy","ig","img","vid","qrb"].forEach(i=>$(i).disabled=!on);
+
+async function loadChapter(v1=1,v2=v1){
+  const b=+$("book").value,c=+$("ch").value,key=IDS[b]+"/"+c,mine=++token;
+  ready=false;buttons(false);$("status").textContent="Loading…";
+  try{
+    if(!cache[key]){
+      const r=await fetch("https://bible-api.com/data/kjv/"+key);
+      if(!r.ok)throw 0;
+      cache[key]=(await r.json()).verses.map(v=>v.text.replace(/\s+/g," ").trim());
+    }
+    if(mine!==token)return;
+    verses=cache[key];
+    v1=Math.min(Math.max(1,v1),verses.length);v2=Math.min(Math.max(v1,v2),v1+4,verses.length);
+    opts($("v1"),nums(1,verses.length),v1);range(v2);$("status").textContent="";
+  }catch(e){
+    if(mine===token)$("status").innerHTML='Couldn\'t load that chapter. Check your connection, wait a few seconds, then <a href="#" id="again" style="color:inherit">try again</a>.';
+    const a=$("again");if(a)a.onclick=ev=>{ev.preventDefault();loadChapter(v1,v2)};
+  }
+}
+function range(v2){
+  const a=+$("v1").value,max=Math.min(verses.length,a+4);
+  opts($("v2"),nums(a,max),Math.min(Math.max(v2||a,a),max));pick();
+}
+function pick(){
+  const b=+$("book").value,a=+$("v1").value,z=+$("v2").value;
+  text=verses.slice(a-1,z).join(" ");
+  ref=`${NAMES[b]} ${$("ch").value}:${a}${z>a?"-"+z:""}`;
+  ready=true;buttons(true);video=null;$("vid").textContent="Make story video";restart();
+}
+
+/* styles the sender can choose; all backgrounds are dark so every text colour stays readable */
+const ANIMS=["Golden trace","Rays of glory","Gathering stars","Falling petals","Rising embers","Sunrise","Heartbeat","Stained glass"];
+const THEMES=[["Midnight gold","#1d2350","#05060f","#f4c25b"],["Royal purple","#3a1d5c","#0d0518","#d7a8ff"],["Ocean","#0c4560","#020d16","#6fe3ff"],["Rose","#5a1b3c","#15040d","#ff8fb1"],["Forest","#134534","#03100b","#8df0b4"],["Crimson","#5c1418","#140304","#ff9a6b"],["Silver night","#2c3038","#07080a","#e3e9f5"]];
+const FONTS=[["Classic",'italic 500 SZpx "Cormorant Garamond",serif'],["Elegant",'italic SZpx "Playfair Display",serif'],["Carved",'600 SZpx "Cinzel",serif'],["Handwritten",'600 SZpx "Dancing Script",cursive'],["Calligraphy",'SZpx "Great Vibes",cursive'],["Book",'italic SZpx "Lora",serif'],["Modern",'400 SZpx "Outfit",sans-serif']];
+const INKS=[["Ivory","#fbf6e9"],["White","#ffffff"],["Gold","#ffdd8a"],["Blush","#ffc2d4"],["Sky","#bfe6ff"],["Mint","#c4f7d9"],["Lilac","#e0ccff"]];
+const STYLE=["anim","theme","font","ink"];
+
+/* animation: one canvas is both the preview and the story that gets shared */
+const cv=$("c"),x=cv.getContext("2d");
+const CROSS=[[-28,-150],[28,-150],[28,-78],[104,-78],[104,-22],[28,-22],[28,160],[-28,160],[-28,-22],[-104,-22],[-104,-78],[-28,-78],[-28,-150]];
+const LEN=CROSS.slice(1).reduce((s,p,i)=>s+Math.hypot(p[0]-CROSS[i][0],p[1]-CROSS[i][1]),0);
+const dust=Array.from({length:60},()=>({x:Math.random()*720,y:Math.random()*1280,s:Math.random()*2.5+.5,v:Math.random()*.02+.008}));
+let t0=performance.now();
+const restart=()=>t0=performance.now();
+function trace(k,p){
+  let left=LEN*p,tip=CROSS[0];x.beginPath();x.moveTo(tip[0]*k,tip[1]*k);
+  for(let i=1;i<CROSS.length&&left>0;i++){
+    const a=CROSS[i-1],b=CROSS[i],d=Math.hypot(b[0]-a[0],b[1]-a[1]),f=Math.min(1,left/d);
+    tip=[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];x.lineTo(tip[0]*k,tip[1]*k);left-=d;
+  }
+  return tip;
+}
+function wrap(s,w){
+  const out=[];let line="";
+  s.split(" ").forEach(word=>{const n=line?line+" "+word:word;if(x.measureText(n).width>w&&line){out.push(line);line=word}else line=n});
+  out.push(line);return out;
+}
+const rnd=i=>{const n=Math.sin(i*127.1)*43758.5453;return n-Math.floor(n)};
+function cross(k,p,col,w,blur){const tip=trace(k,p);x.strokeStyle=col;x.lineWidth=w;x.shadowColor=col;x.shadowBlur=blur;x.stroke();x.shadowBlur=0;return tip}
+const onCross=f=>{let d=f*LEN;for(let i=1;i<CROSS.length;i++){const a=CROSS[i-1],b=CROSS[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<=l)return[a[0]+(b[0]-a[0])*d/l,a[1]+(b[1]-a[1])*d/l];d-=l}return CROSS[0]};
+function rays(t,o,n,speed){x.save();x.globalAlpha=o;x.fillStyle="#fff1cc";for(let i=0;i<n;i++){x.save();x.rotate(i*Math.PI*2/n+t*speed);x.beginPath();x.moveTo(0,0);x.lineTo(-34,700);x.lineTo(34,700);x.fill();x.restore()}x.restore()}
+function draw(now){
+  const t=(now-t0)/1000,p=Math.min(1,t/2.6),glow=Math.max(0,Math.min(1,(t-2.4)/1.2));
+  const A=+$("anim").value,[,c1,c2,acc]=THEMES[+$("theme").value],k=1.3;
+  const g=x.createRadialGradient(360,400,40,360,400,900);g.addColorStop(0,c1);g.addColorStop(1,c2);
+  x.fillStyle=g;x.fillRect(0,0,720,1280);
+  x.save();x.translate(360,390);x.lineJoin="round";x.lineCap="round";
+  const solid=(o,col=acc,blur=35)=>{x.save();x.globalAlpha=o;trace(k,1);x.fillStyle=col;x.shadowColor=col;x.shadowBlur=blur;x.fill();x.restore()};
+  if(A===0){
+    rays(t,.05*glow,14,.06);
+    [1.22,1.44,1.68].forEach((m,i)=>{x.globalAlpha=glow*(.3-i*.08);cross(k*m,1,acc,2,0)});x.globalAlpha=1;
+    const tip=cross(k,p,acc,7,35);cross(k,p,"#fff",2,0);
+    if(p<1){x.fillStyle="#fff";x.shadowColor=acc;x.shadowBlur=40;x.beginPath();x.arc(tip[0]*k,tip[1]*k,8,0,7);x.fill();x.shadowBlur=0}
+  }else if(A===1){
+    rays(t,.13*p,18,.18);rays(-t,.07*p,11,.11);solid(p,acc,60);x.globalAlpha=p;cross(k,1,"#fff",3,15);x.globalAlpha=1;
+  }else if(A===2){
+    const e=1-Math.pow(1-Math.min(1,t/3),3);
+    for(let i=0;i<320;i++){const [cx,cy]=onCross(i/320),sx=rnd(i)*720-360,sy=rnd(i+999)*1100-450;
+      x.globalAlpha=.55+.45*Math.sin(t*3+i);x.fillStyle=i%3?acc:"#fff";x.beginPath();x.arc(sx+(cx*k-sx)*e,sy+(cy*k-sy)*e,2+rnd(i+5)*2.5,0,7);x.fill()}
+    x.globalAlpha=glow*.5;cross(k,1,acc,2,25);x.globalAlpha=1;
+  }else if(A===3){
+    cross(k,p,acc,8,30);solid(glow*.18);
+    for(let i=0;i<55;i++){const y=(rnd(i)*1280+t*(45+rnd(i+1)*70))%1280-390,px=rnd(i+2)*720-360+Math.sin(t+i)*30;
+      x.save();x.translate(px,y);x.rotate(t*(rnd(i+3)-.5)*3+i);x.globalAlpha=.75;x.fillStyle=i%3?"#ffb3c7":"#ffe4ec";x.beginPath();x.ellipse(0,0,11,6,0,0,7);x.fill();x.restore()}
+  }else if(A===4){
+    cross(k,p,"#ff8a3d",9,50);cross(k,p,"#ffe08a",3,12);
+    for(let i=0;i<150;i++){const life=(t*(.25+rnd(i)*.35)+rnd(i+1))%1,[cx,cy]=onCross(rnd(i+2));
+      x.globalAlpha=(1-life)*glow;x.fillStyle=i%2?"#ffb347":acc;x.beginPath();x.arc(cx*k+Math.sin(life*7+i)*18,cy*k-life*230,3.5*(1-life)+1,0,7);x.fill()}
+    x.globalAlpha=1;
+  }else if(A===5){
+    const r=Math.min(1,t/3.5),sy=420-r*400;const s2=x.createRadialGradient(0,sy,10,0,sy,430);s2.addColorStop(0,"#fff0b8");s2.addColorStop(.25,"#ffa94d99");s2.addColorStop(1,"#ff6b6b00");
+    x.fillStyle=s2;x.fillRect(-360,-390,720,700);rays(t,.06*r,16,.05);solid(1,c2,0);cross(k,1,acc,4,25*r);
+    x.fillStyle=c2;x.beginPath();x.moveTo(-360,320);x.quadraticCurveTo(-120,170,60,245);x.quadraticCurveTo(220,305,360,215);x.lineTo(360,340);x.lineTo(-360,340);x.fill();
+  }else if(A===6){
+    const b=Math.pow(Math.max(0,Math.sin(t*4.2)),6);
+    for(let i=0;i<4;i++){const f=(t*.5+i/4)%1;x.globalAlpha=(1-f)*.6*p;cross(k*(1+f),1,acc,3,0)}
+    x.globalAlpha=1;x.scale(1+b*.07,1+b*.07);solid(p*.3);cross(k,p,acc,8,30+b*40);
+  }else{
+    x.save();trace(k,1);x.clip();const cols=["#e5484d","#f5a524","#30a46c","#3e8bff","#8e4ec6",acc];
+    for(let row=0;row<9;row++)for(let col=0;col<6;col++){const i=row*6+col,px=-150+col*50,py=-200+row*46;
+      x.globalAlpha=Math.max(0,Math.min(1,t*2-rnd(i)*3))*(.75+.25*Math.sin(t*2+i));x.fillStyle=cols[(i*7+row)%6];x.beginPath();x.moveTo(px,py);x.lineTo(px+55,py+(i%2?0:18));x.lineTo(px+48,py+52);x.lineTo(px-4,py+44);x.fill();x.strokeStyle="#111";x.lineWidth=3;x.stroke()}
+    x.restore();x.globalAlpha=1;rays(t,.05*glow,12,.04);cross(k,p,acc,7,25);
+  }
+  x.restore();
+  x.shadowBlur=0;x.fillStyle=acc;dust.forEach(d=>{x.globalAlpha=.25+.3*Math.sin(t*2+d.x);x.beginPath();x.arc(d.x,(d.y-now*d.v%1280+1280)%1280,d.s,0,7);x.fill()});
+  x.textAlign="center";x.globalAlpha=glow;
+  const to=$("to").value.trim(),from=$("from").value.trim(),msg=$("msg").value.trim();
+  if(to){x.font="600 30px Outfit,sans-serif";x.fillText("For "+to,360,82)}
+  let size=50,lines;
+  const font=FONTS[+$("font").value][1];
+  do{x.font=font.replace("SZ",size);lines=wrap(text,620);size-=2}while(lines.length*size*1.25>420&&size>18);
+  const lh=(size+2)*1.22;let y=700;x.fillStyle=INKS[+$("ink").value][1];
+  lines.forEach(l=>{y+=lh;x.fillText(l,360,y)});
+  x.font="600 28px Outfit,sans-serif";x.fillStyle=acc;x.fillText(ref+" · KJV",360,y+=55);
+  x.font="400 26px Outfit,sans-serif";x.fillStyle="#c3c6e0";
+  if(msg){wrap(msg,600).forEach((l,i)=>x.fillText(l,360,y+52+i*34));y+=52+34}
+  if(from)x.fillText("With love, "+from,360,Math.min(1250,y+52));
+  x.globalAlpha=1;
+}
+(function loop(now){draw(now||performance.now());requestAnimationFrame(loop)})();
+
+/* sharing: the whole message lives after the # so it is never sent to your server */
+function link(){
+  const q=new URLSearchParams({b:$("book").value,c:$("ch").value,v:$("v1").value,w:$("v2").value});
+  STYLE.forEach(k=>q.set(k,$(k).value));
+  ["to","from","msg"].forEach(k=>$(k).value.trim()&&q.set(k,$(k).value.trim()));
+  return location.href.split("#")[0]+"#"+q;
+}
+const note=s=>$("status").textContent=s;
+const isFile=()=>location.protocol==="file:";
+$("wa").onclick=()=>{if(isFile())return note("Put this page online first so the link works for others.");window.open("https://wa.me/?text="+encodeURIComponent("I have a verse for you ✝️ "+link()),"_blank")};
+const needHost=()=>isFile()&&(note("Put this page online first so the link works for others."),true);
+const openShare=url=>{if(!needHost())window.open(url,"_blank","noopener")};
+const enc=encodeURIComponent, blurb="I have a verse for you ✝️";
+$("fb").onclick=()=>openShare("https://www.facebook.com/sharer/sharer.php?u="+enc(link()));
+$("tg").onclick=()=>openShare(`https://t.me/share/url?url=${enc(link())}&text=${enc(blurb)}`);
+$("tw").onclick=()=>openShare(`https://twitter.com/intent/tweet?text=${enc(blurb)}&url=${enc(link())}`);
+$("more").onclick=async()=>{if(needHost())return;if(!navigator.share)return note("Use Copy link, then paste it into any app.");try{await navigator.share({title:"A verse for you",text:blurb,url:link()})}catch(e){}};
+$("ig").onclick=()=>{
+  if(!isFile()&&navigator.clipboard)navigator.clipboard.writeText(link()).catch(()=>{});
+  note("Choose Instagram. Your link is copied too, for a link sticker.");
+  if(video)share(video,"verse."+(video.type.includes("mp4")?"mp4":"webm"));else $("img").onclick();
+};
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText(link());note("Link copied")}catch(e){prompt("Copy this link",link())}};
+$("qrb").onclick=()=>{try{$("qr").innerHTML="";new QRCode($("qr"),{text:link(),width:220,height:220,correctLevel:QRCode.CorrectLevel.M});$("qr").style.display="block"}catch(e){note("Couldn't make a QR code. Use the link instead.")}};
+async function share(blob,name){
+  const file=new File([blob],name,{type:blob.type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file]});return}catch(e){if(e.name==="AbortError")return}
+  }
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();note("Saved. Add it to your story from your gallery.");
+}
+$("img").onclick=()=>{t0=performance.now()-6000;draw(performance.now());cv.toBlob(b=>share(b,"verse.png"),"image/png")};
+let video=null;
+$("vid").onclick=()=>{
+  if(video)return share(video,"verse."+(video.type.includes("mp4")?"mp4":"webm"));
+  const type=window.MediaRecorder&&cv.captureStream&&["video/mp4","video/webm"].find(m=>MediaRecorder.isTypeSupported(m));
+  if(!type)return note("This browser can't record video. Share the image instead.");
+  const parts=[],rec=new MediaRecorder(cv.captureStream(30),{mimeType:type,videoBitsPerSecond:4e6});
+  rec.ondataavailable=e=>parts.push(e.data);
+  rec.onstop=()=>{video=new Blob(parts,{type});buttons(true);$("vid").textContent="Share video";note("Video ready")};
+  buttons(false);note("Recording 7 seconds. Keep this screen open.");restart();rec.start();setTimeout(()=>rec.stop(),7000);
+};
+
+/* setup */
+const loadFont=()=>document.fonts&&document.fonts.load(FONTS[+$("font").value][1].replace("SZ",40)).catch(()=>{});
+[["anim",ANIMS],["theme",THEMES],["font",FONTS],["ink",INKS]].forEach(([id,list])=>{
+  opts($(id),list.map((v,i)=>[i,Array.isArray(v)?v[0]:v]),0);
+  $(id).onchange=()=>{video=null;$("vid").textContent="Make story video";loadFont();restart()};
+});
+opts($("book"),NAMES.map((n,i)=>[i,n]),42);
+const setChapters=c=>opts($("ch"),nums(1,CH[+$("book").value]),c);
+$("book").onchange=()=>{setChapters(1);loadChapter()};
+$("ch").onchange=()=>loadChapter();
+$("v1").onchange=()=>range();
+$("v2").onchange=pick;
+["to","from","msg"].forEach(k=>$(k).oninput=()=>{video=null;$("vid").textContent="Make story video"});
+function open_(){
+  const q=new URLSearchParams(location.hash.slice(1)),got=q.has("b");
+  const b=Math.min(65,Math.max(0,parseInt(q.get("b")??42)||0));
+  $("book").value=b;setChapters(Math.min(CH[b],Math.max(1,+q.get("c")||3)));
+  ["to","from","msg"].forEach(k=>$(k).value=(q.get(k)||"").slice(0,$(k).maxLength));
+  STYLE.forEach(k=>{const n=+q.get(k)||0;$(k).value=n>=0&&n<$(k).options.length?Math.floor(n):0});loadFont();
+  $("form").hidden=got;$("reply").hidden=!got;$("head").textContent=got?"A verse for you":"Send a verse";
+  if(got){text="";ref="Opening your verse"}
+  loadChapter(+q.get("v")||16,+q.get("w")||+q.get("v")||16);
+}
+$("reply").onclick=()=>{const them=$("from").value,me=$("to").value;history.replaceState(null,"",location.href.split("#")[0]);$("to").value=them;$("from").value=me;$("msg").value="";$("form").hidden=false;$("reply").hidden=true;$("head").textContent="Send a verse";$("form").scrollIntoView({behavior:"smooth"})};
+window.onhashchange=open_;
+open_();
+</script>
+</body>
+</html>
